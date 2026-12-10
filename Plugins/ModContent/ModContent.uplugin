@@ -1,24 +1,32 @@
 {
-	"FileVersion": 3,
-	"Version": 1,
-	"VersionName": "1.0",
-	"FriendlyName": "ModContent",
-	"Description": "Contains all mod assets",
-	"Category": "Other",
-	"CreatedBy": "Paradiddle",
-	"CreatedByURL": "https://paradiddleapp.com",
-	"DocsURL": "",
-	"MarketplaceURL": "",
-	"SupportURL": "",
-	"CanContainContent": true,
-	"IsBetaVersion": false,
-	"IsExperimentalVersion": false,
-	"Installed": false,
-	"Modules": [
-		{
-			"Name": "ModContent",
-			"Type": "Runtime",
-			"LoadingPhase": "Default"
-		}
-	]
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0",
+  "FriendlyName": "ModContent",
+  "Description": "Contains all mod assets",
+  "Category": "Other",
+  "CreatedBy": "Paradiddle",
+  "CreatedByURL": "https://paradiddleapp.com",
+  "DocsURL": "",
+  "MarketplaceURL": "",
+  "SupportURL": "",
+  "CanContainContent": true,
+  "IsBetaVersion": false,
+  "IsExperimentalVersion": false,
+  "Installed": false,
+  "Plugins": [
+    { "Name": "JsonBlueprintUtilities", "Enabled": true }
+  ],
+  "Modules": [
+    {
+      "Name": "ModContent",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "ModContentEditor",
+      "Type": "Editor",
+      "LoadingPhase": "PostEngineInit"
+    }
+  ]
 }

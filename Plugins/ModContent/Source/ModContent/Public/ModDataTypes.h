@@ -6,6 +6,13 @@
 #include "UObject/NoExportTypes.h"
 #include "ModDataTypes.generated.h"
 
+UENUM(BlueprintType)
+enum class EModHand : uint8
+{
+	Left,
+	Right
+};
+
 USTRUCT(BlueprintType)
 struct FModWorldData
 {
@@ -39,6 +46,78 @@ struct FMeshOverrideData
 };
 
 USTRUCT(BlueprintType)
+struct FSongTempoData
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float BPM = 120.f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int TimeSignatureBeatCount = 4;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int TimeSignatureNoteType = 4;
+};
+
+USTRUCT(BlueprintType)
+struct FSongBeatData
+{
+	GENERATED_BODY()
+	
+	// 1 indexed beat within the measure.
+	UPROPERTY(BlueprintReadOnly)
+	int CurrentBeat = 1;
+	
+	// 1 indexed measure number of where we are in the song.
+	UPROPERTY(BlueprintReadOnly)
+	int CurrentMeasure = 1;
+	
+	/* True for the halfway subdivision between beats. 
+	 * For example, a 4/4 measure would fire the beat events with these values:
+	 * CurrentBeat = 1, bIsOffBeat = false
+	 * CurrentBeat = 1, bIsOffBeat = true
+	 * CurrentBeat = 2, bIsOffBeat = false
+	 * CurrentBeat = 2, bIsOffBeat = true
+	 * ... and so on until CurrentBeat = 4, bIsOffBeat = false.
+	 */
+	UPROPERTY(BlueprintReadOnly)
+	bool bIsOffBeat = false;
+	
+	UPROPERTY(BlueprintReadOnly)
+	FSongTempoData TempoData;
+	
+	// Convenience parameter for when CurrentBeat == 1 and bIsOffBeat == false
+	UPROPERTY(BlueprintReadOnly)
+	bool bIsMeasureStart = false;
+	
+	// Duration in seconds from one beat to the next. Scaled appropriately by song speed.
+	UPROPERTY(BlueprintReadOnly)
+	float BeatDurationSeconds = 0.5f;
+};
+
+USTRUCT(BlueprintType)
+struct FSongCreateData
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString SongName;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Artist;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float SongLength = 0.f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Difficulty;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FSongTempoData InitialTempo;
+};
+
+USTRUCT(BlueprintType)
 struct FRealtimeSongData
 {
 	GENERATED_BODY()
@@ -58,6 +137,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	float CurrentSongTime;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float CurrentSpeed;
 };
 
 USTRUCT(BlueprintType)
@@ -184,8 +266,8 @@ enum class ESoundAsset:uint8
 	Crocell_Hihat_Close,
 	Crocell_CrashL,
 	Crocell_CrashR,
-	Croceell_RackTom1,
-	Croceell_RackTom2,
+	Crocell_RackTom1,
+	Crocell_RackTom2,
 	Crocell_Ride_Main,
 	Crocell_Ride_Bell,
 	Crocell_Snare,

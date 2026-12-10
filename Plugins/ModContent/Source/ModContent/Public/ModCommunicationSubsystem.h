@@ -5,15 +5,20 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "ModDataTypes.h"
+#include "JsonObjectWrapper.h"
 #include "ModCommunicationSubsystem.generated.h"
+
+class UPrimitiveComponent;
 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FModDrumHit,const FModDrumHitStruct&,DrumHitData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDrumCreated, AActor*, DrumActor,FActiveDrumData, DrumData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDrumRemoved, AActor*, DrumActor);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FSongCreated, FString, SongName, FString, Artist, float, SongLength, FString, Difficulty );
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSongCreated, const FSongCreateData&, SongData );
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSongFinished,const FModSongResultData&, SongResultData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSongDeleted);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSongTempoChanged,const FSongTempoData&, TempoData);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSongBeat,const FSongBeatData&, BeatData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFireModeSwitched, bool, IsFireModeOn);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSongTimeReset, float, NewSongTime);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSongPauseSwitch,bool,IsPaused);
@@ -64,6 +69,32 @@ public:
 	UFUNCTION(BlueprintCallable)
 	FRealtimeSongData GetCurrentSongData();
 
+	/** Reads the current world-space stick pose on demand. Available only while using sticks.
+	 * On failure returns identity transform and zero tip position.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Modding|Sticks", meta = (ReturnDisplayName = "Is Available"))
+	bool GetStickPose(EModHand Hand, FTransform& StickWorldTransform, FVector& TipWorldPosition) const;
+
+	/** @return Returns a primitive component for the stick, and null outside stick mode.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Modding|Sticks")
+	UPrimitiveComponent* GetStickComponent(EModHand Hand) const;
+
+	/** @return Returns the registered tip component while using sticks, otherwise null.
+	 * This is not necessarily the stick's collision component.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Modding|Sticks")
+	UPrimitiveComponent* GetStickTipComponent(EModHand Hand) const;
+
+	/** Returns a JSON snapshot of the most recently loaded song's .rlrr file. Includes unknown/custom fields.
+	 * We recommend calling once after song creation and caching the result.
+	 * Modifying the returned JSON does not affect the actual song data.
+	 * 
+	 * @return False when no song is active. 
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Modding|Song", meta = (DisplayName = "Get Current Song JSON", ReturnDisplayName = "Found"))
+	bool GetCurrentSongJson(FJsonObjectWrapper& SongJson) const;
+	
 	/** Call this function to load a mod map, Paradiddle uses level streaming to switch between environments
 	 * @param MapToLoad Pointer to the Unreal Engine Level to be loaded
 	 */
@@ -91,7 +122,7 @@ public:
 	/**  Call this  to get the actor spawned from mod class. This can be cast to the mod drum class.
 	* 
 	*  MainAppDrumActor: Drum Actor spawned by the main application.
-	*  @return Returns the mod drum adtor associated with the main app actor.
+	*  @return Returns the mod drum actor associated with the main app actor.
 	*  
 	*/
 	UFUNCTION(BlueprintCallable, Category = "ModDrums")
@@ -168,7 +199,7 @@ public:
 	UFUNCTION(BlueprintCallable)
 	void DisableHighwayTrackOverride();
 	
-	/**  Call this function to disable Highway Noteoverride
+	/**  Call this function to disable Highway Note override
     *  
     */
 	UFUNCTION(BlueprintCallable)
@@ -256,6 +287,26 @@ public:
 	*/
 	UFUNCTION(BlueprintCallable)
 	bool RequestSongPauseSwitch(bool IsPaused);
+
+	/**  --- DO NOT CALL--- HANDLED BY MAIN APP
+	*/
+	/** MAIN APP ONLY: register once after pawn components exist; register again if replaced.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Modding|Internal")
+	void RegisterStickComponents(AActor* Provider, UPrimitiveComponent* LeftStick, UPrimitiveComponent* LeftTip,
+		UPrimitiveComponent* RightStick, UPrimitiveComponent* RightTip, bool bUsingSticks);
+
+	/**  --- DO NOT CALL--- HANDLED BY MAIN APP
+	*/
+	UFUNCTION(BlueprintCallable, Category = "Modding|Internal")
+	void SetUsingSticks(AActor* Provider, bool bUsingSticks);
+
+	/**  --- DO NOT CALL--- HANDLED BY MAIN APP
+	*/
+	/** MAIN APP ONLY: Call on the registering pawn's EndPlay. */
+	UFUNCTION(BlueprintCallable, Category = "Modding|Internal")
+	void UnregisterStickComponents(AActor* Provider);
+
 	
 	/**  --- DO NOT CALL--- HANDLED BY MAIN APP
 	*/
@@ -311,7 +362,19 @@ public:
 	UPROPERTY(BlueprintAssignable, BlueprintCallable)
 	FSongDeleted SongDeleted;
 
-	/** Broadcasted when fire mode is enabled/dieabled due the consecutive successful hits or a miss
+	/** Broadcasted on every main and half beat during a song.
+	*   ONLY SUBSCRIBE, DO NOT BROADCAST - Only called from the main app
+	*/
+	UPROPERTY(BlueprintAssignable, BlueprintCallable)
+	FSongBeat SongBeat;
+	
+	/** Broadcasted every time the song tempo changes.
+	*   ONLY SUBSCRIBE, DO NOT BROADCAST - Only called from the main app
+	*/
+	UPROPERTY(BlueprintAssignable, BlueprintCallable)
+	FSongTempoChanged SongTempoChanged;
+	
+	/** Broadcasted when fire mode is enabled/disabled due to consecutive successful hits or a miss
 	*	ONLY SUBSCRIBE, DO NOT BROADCAST - Only called from the main app 
 	*/
 	UPROPERTY(BlueprintAssignable, BlueprintCallable)
@@ -470,6 +533,11 @@ public:
 	*  DO NOT BIND OR CALL MANUALLY
 	*/
 	FAddMapToListRequestDelegate AddMapToListRequestDelegate;
+	
+	/** Used by main app when a new song starts.
+	*	DO NOT CALL MANUALLY 
+	*/
+	void SetCurrentSongJson(AActor* SongActor, const FString& JsonText);
 private:
 
 	/**  This map contains references to all the active drum actors in the app
@@ -482,6 +550,19 @@ private:
 	*/
 	UPROPERTY()
 	TMap<AActor*, FActiveDrumData> ActiveDrums;
+
+private:
+	TWeakObjectPtr<AActor> SongJsonOwner;
+	TWeakObjectPtr<AActor> StickProvider;
+	TWeakObjectPtr<UPrimitiveComponent> LeftStickComponent;
+	TWeakObjectPtr<UPrimitiveComponent> LeftTipComponent;
+	TWeakObjectPtr<UPrimitiveComponent> RightStickComponent;
+	TWeakObjectPtr<UPrimitiveComponent> RightTipComponent;
+	bool bPlayerUsingSticks = false;
+	FString CurrentSongJsonText;
+
+	UFUNCTION()
+	void OnSongJsonOwnerDestroyed(AActor* DestroyedActor);
 
 
 };
